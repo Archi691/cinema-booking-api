@@ -3,9 +3,13 @@ import assert from 'node:assert/strict';
 import request from 'supertest';
 import bcrypt from 'bcryptjs';
 import jwt from 'jsonwebtoken';
-import app from '../src/app.js';
+import { randomBytes } from 'node:crypto';
+import 'dotenv/config';
+
+process.env.JWT_SECRET ||= randomBytes(32).toString('hex');
+const { default: app } = await import('../src/app.js');
 import { prisma } from '../src/config/prisma.js';
-import { env } from '../src/config/env.js';
+const { env } = await import('../src/config/env.js');
 
 const restores = [];
 
@@ -46,6 +50,13 @@ describe('Cinema Booking REST API', () => {
     assert.equal(res.body.error, 'Маршрут не найден');
   });
 
+  test('Некорректные идентификаторы и повторяющиеся фильтры дают 400', async () => {
+    for (const path of ['/movies/2147483648', '/screenings?hallId=', '/movies?genre=a&genre=b']) {
+      const response = await request(app).get('/api' + path);
+      assert.equal(response.status, 400, path);
+    }
+  });
+
   test('POST /api/auth/register создаёт пользователя с ролью user, без passwordHash (201)', async () => {
     stub(prisma.user, 'findUnique', async () => null);
     stub(prisma.user, 'create', async ({ data }) => ({
@@ -61,7 +72,7 @@ describe('Cinema Booking REST API', () => {
       email: 'newuser@cinema.kz',
       name: 'Новый Пользователь',
       password: 'Password123!',
-      role: 'admin', // попытка подмены роли должна игнорироваться
+      role: 'admin',
     });
 
     assert.equal(res.status, 201);
@@ -197,14 +208,13 @@ describe('Cinema Booking REST API', () => {
         screeningId: 1,
         rowNumber: 4,
         seatNumber: 6,
-        userId: 999, // не должен учитываться
+        userId: 999,
       });
 
     assert.equal(created.status, 201);
     assert.equal(created.body.data.userId, 2);
     assert.equal(created.body.data.totalPrice, 3200);
 
-    // Имитация занятого места
     stub(prisma, '$transaction', async (callback) => {
       const tx = {
         screening: {

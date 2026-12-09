@@ -2,6 +2,8 @@
 
 Серверное приложение REST API для управления афишей кинотеатра, залами, расписанием сеансов и бронированием билетов. Проект выполнен в соответствии с техническим заданием по ПМ4 «Разработка браузерных приложений» (тема № 17).
 
+[Репозиторий на GitHub](https://github.com/Archi691/cinema-booking-api) · [Пояснительная записка](docs/Пояснительная_записка.md)
+
 ## Стек технологий
 
 - **Среда выполнения:** Node.js (ES Modules)
@@ -84,6 +86,7 @@ erDiagram
 
 ```text
 ├── prisma/
+│   ├── migrations/            # SQL-миграции PostgreSQL
 │   ├── schema.prisma          # Описание моделей БД и связей
 │   └── seed.js                # Начальные тестовые данные
 ├── src/
@@ -97,6 +100,7 @@ erDiagram
 │   ├── utils/                 # AppError и Zod-схемы валидации
 │   ├── app.js                 # Сборка Express-приложения
 │   └── server.js              # Точка входа HTTP-сервера
+├── public/                    # Страница, стили, логика браузера и значок
 ├── tests/
 │   └── api.test.js            # Интеграционные тесты API
 ├── docs/
@@ -111,41 +115,32 @@ erDiagram
 ## Установка и запуск
 
 ### 1. Предварительные требования
-1. Установите **Node.js** версии 20+ (`node -v`, `npm -v`).
-2. Установите и запустите **PostgreSQL** версии 14+ и создайте пустую базу данных `cinema_booking`:
+1. Установите **Node.js** версии 22 LTS или новее (`node -v`, `npm -v`).
+2. Установите и запустите **PostgreSQL** версии 14+ (на Windows выберите PostgreSQL Server и Command Line Tools, откройте SQL Shell и подключитесь к базе postgres) и создайте пустую базу данных `cinema_booking`:
    ```sql
    CREATE DATABASE cinema_booking;
    ```
 
 ### 2. Установка зависимостей и настройка `.env`
 ```bash
-npm install
+npm ci
 cp .env.example .env
 ```
 На Windows (PowerShell):
 ```powershell
 Copy-Item .env.example .env
 ```
-Отредактируйте `.env`, указав строку подключения к PostgreSQL (`DATABASE_URL`) и надёжный `JWT_SECRET`:
-```env
-PORT=3000
-NODE_ENV=development
-DATABASE_URL="postgresql://postgres:postgres@localhost:5432/cinema_booking?schema=public"
-JWT_SECRET="your-super-secret-jwt-key"
-JWT_EXPIRES_IN="24h"
-```
+В новой копии проекта задайте локальный пароль PostgreSQL в DATABASE_URL. Для JWT_SECRET создайте отдельный случайный ключ командой ниже. Для DEMO_ADMIN_PASSWORD и DEMO_USER_PASSWORD выберите два разных пароля. Файл .env исключён из Git.
+
+    node -e "console.log(require('node:crypto').randomBytes(32).toString('hex'))"
 
 ### 3. Подготовка Prisma и заполнение тестовыми данными
 ```bash
 npm run prisma:generate
-npm run prisma:migrate -- --name init
+npm run prisma:deploy
 npm run prisma:seed
 ```
-> При желании применить схему без создания файлов миграций можно использовать `npm run prisma:push`.
-
-После выполнения `npm run prisma:seed` будут созданы тестовые учётные записи:
-- **admin:** `admin@cinema.kz` / `Admin123!`
-- **user:** `user@cinema.kz` / `User123!`
+Миграции создают таблицы и уникальный индекс активных мест. Seed на пустой базе создаёт три фильма, три зала, три сеанса, три брони и две учётные записи. Вход администратора — admin@cinema.kz, зрителя — user@cinema.kz. Используйте соответствующий пароль из локального .env. Повторный seed сохраняет пароли существующих аккаунтов.
 
 ### 4. Запуск сервера и тестов
 ```bash
@@ -179,263 +174,767 @@ npm test
 
 ---
 
-## Документация REST API
+## Справочник API
 
-Все запросы и ответы используют формат `application/json`. Для защищённых маршрутов передаётся заголовок:
-`Authorization: Bearer <JWT_TOKEN>`
+Ответы API имеют тип application/json. Для POST и PATCH нужен заголовок Content-Type: application/json. У GET и DELETE тело отсутствует. Для защищённых маршрутов передайте `Authorization: Bearer <JWT>`. Получить токен можно при регистрации или входе.
 
-### 1. Аутентификация (`/api/auth`)
+Параметр :id в пути — положительное целое число. PATCH принимает непустое подмножество редактируемых полей. Примеры ниже используют учебные данные. Указанный JWT замените токеном из ответа своего сервера.
+
+| Ресурс | Поля |
+| --- | --- |
+| Регистрация | Email, имя (2–100 символов) и пароль (6–128 символов). Назначается роль user. Для входа достаточно email и пароля. |
+| Фильм | Обязательны title (1–200), genre (2–80), durationMin (целое от 1 до 600) и releaseYear (1895–2100). Возможны description (до 2000 символов или null) и ageRating (0+, 6+, 12+, 16+, 18+, по умолчанию 12+). |
+| Зал | Обязательны name (2–100), rowsCount и seatsPerRow (целые от 1 до 50). hallType принимает STANDARD (по умолчанию), THREE_D, IMAX или VIP. |
+| Сеанс | Нужны movieId, hallId, startsAt (время UTC с суффиксом Z) и price (целая сумма от 100 до 100000 тенге). |
+| Бронь | Для создания нужны screeningId, rowNumber и seatNumber. Ряды и места нумеруются с 1. При изменении доступны ряд, место и status (CONFIRMED или CANCELLED). Владельца и цену определяет сервер. |
+
+Ошибки содержат поле error. При ошибке проверки тела в details перечислены поля и причины отказа. Код 400 означает ошибку входных данных, 401 — требуется действительный JWT либо неверны данные входа, 403 — недостаточно прав, 404 — запись или маршрут отсутствует, 409 — конфликт уникальности. Непредвиденная ошибка любого маршрута даёт 500 с сообщением «Внутренняя ошибка сервера».
+
+### Состояние сервиса
+
+#### `GET /api/health`
+
+Проверить, что API отвечает. Доступ — любой посетитель. Возможные ошибки — 500.
+
+Пример ответа `200`
+
+```json
+{
+  "status": "ok",
+  "service": "cinema-booking-api",
+  "timestamp": "2026-12-09T16:37:08.340Z"
+}
+```
+
+### Учётная запись
 
 #### `POST /api/auth/register`
-- **Назначение:** Регистрация нового пользователя (публично назначается только роль `user`).
-- **Доступ:** `guest`, `user`, `admin`
-- **Заголовки:** `Content-Type: application/json`
-- **Request Body:**
-  ```json
-  {
-    "email": "student@cinema.kz",
-    "name": "Тимур Касымов",
-    "password": "Password123!"
-  }
-  ```
-- **Response Body (`201 Created`):**
-  ```json
-  {
-    "user": {
-      "id": 3,
-      "email": "student@cinema.kz",
-      "name": "Тимур Касымов",
-      "role": "user",
-      "createdAt": "2026-12-09T06:00:00.000Z",
-      "updatedAt": "2026-12-09T06:00:00.000Z"
-    },
-    "token": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9..."
-  }
-  ```
-- **Ошибки:** `400` (невалидные поля), `409` (email уже занят), `500`.
+
+Зарегистрировать зрителя. Доступ — любой посетитель. Возможные ошибки — 400, 409, 500.
+
+Тело запроса
+
+```json
+{
+  "name": "Зритель",
+  "email": "student@example.org",
+  "password": "<локальный пароль>"
+}
+```
+
+Пример ответа `201`
+
+```json
+{
+  "user": {
+    "id": 3,
+    "email": "student@example.org",
+    "name": "Зритель",
+    "role": "user",
+    "createdAt": "2026-12-09T16:37:08.466Z",
+    "updatedAt": "2026-12-09T16:37:08.466Z"
+  },
+  "token": "<JWT>"
+}
+```
 
 #### `POST /api/auth/login`
-- **Назначение:** Вход в систему и получение JWT.
-- **Доступ:** `guest`, `user`, `admin`
-- **Заголовки:** `Content-Type: application/json`
-- **Request Body:**
-  ```json
-  {
-    "email": "user@cinema.kz",
-    "password": "User123!"
-  }
-  ```
-- **Response Body (`200 OK`):**
-  ```json
-  {
-    "user": {
-      "id": 2,
-      "email": "user@cinema.kz",
-      "name": "Алихан Сериков",
-      "role": "user"
-    },
-    "token": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9..."
-  }
-  ```
-- **Ошибки:** `400` (некорректные поля), `401` (неверный email или пароль), `500`.
+
+Войти и получить JWT. Доступ — любой посетитель. Возможные ошибки — 400, 401, 500.
+
+Тело запроса
+
+```json
+{
+  "email": "admin@cinema.kz",
+  "password": "<локальный пароль>"
+}
+```
+
+Пример ответа `200`
+
+```json
+{
+  "user": {
+    "id": 1,
+    "email": "admin@cinema.kz",
+    "name": "Администратор Кинотеатра",
+    "role": "admin",
+    "createdAt": "2026-12-09T16:37:07.969Z",
+    "updatedAt": "2026-12-09T16:37:07.969Z"
+  },
+  "token": "<JWT>"
+}
+```
 
 #### `GET /api/auth/me`
-- **Назначение:** Получение профиля текущего авторизованного пользователя.
-- **Доступ:** `user`, `admin`
-- **Заголовки:** `Authorization: Bearer <token>`
-- **Response Body (`200 OK`):**
-  ```json
-  {
-    "user": {
-      "id": 2,
-      "email": "user@cinema.kz",
-      "name": "Алихан Сериков",
-      "role": "user"
-    }
+
+Получить свой профиль. Доступ — пользователь или администратор. Возможные ошибки — 401, 404, 500.
+
+Пример ответа `200`
+
+```json
+{
+  "user": {
+    "id": 3,
+    "email": "student@example.org",
+    "name": "Зритель",
+    "role": "user",
+    "createdAt": "2026-12-09T16:37:08.466Z",
+    "updatedAt": "2026-12-09T16:37:08.466Z"
   }
-  ```
-- **Ошибки:** `401` (нет или неверный токен), `404` (пользователь не найден).
+}
+```
 
----
-
-### 2. Фильмы (`/api/movies`)
-
-#### `GET /api/movies`
-- **Назначение:** Получить список фильмов (с поддержкой query-параметров `genre`, `search`).
-- **Доступ:** `guest`, `user`, `admin`
-- **Параметры:** `?genre=Фантастика&search=Дюна`
-- **Response Body (`200 OK`):**
-  ```json
-  {
-    "data": [
-      {
-        "id": 1,
-        "title": "Дюна: Часть вторая",
-        "genre": "Фантастика",
-        "durationMin": 166,
-        "ageRating": "16+",
-        "releaseYear": 2024,
-        "_count": { "screenings": 1 }
-      }
-    ],
-    "count": 1
-  }
-  ```
-
-#### `GET /api/movies/:id`
-- **Назначение:** Получить фильм по ID вместе со списком его сеансов и залов (связанный запрос Prisma `include`).
-- **Доступ:** `guest`, `user`, `admin`
-- **Параметры:** `id` (integer)
-- **Response Body (`200 OK`):** объект фильма с массивом `screenings` и вложенным `hall`.
-- **Ошибки:** `400` (некорректный `id`), `404` (фильм не найден).
+### Фильмы
 
 #### `POST /api/movies`
-- **Назначение:** Создание нового фильма.
-- **Доступ:** `admin`
-- **Заголовки:** `Authorization: Bearer <admin_token>`, `Content-Type: application/json`
-- **Request Body:**
-  ```json
-  {
-    "title": "Начало",
-    "description": "Специалист по извлечению секретов из снов получает задание внедрить идею.",
-    "genre": "Фантастика",
-    "durationMin": 148,
+
+Создать фильм. Доступ — администратор. Возможные ошибки — 400, 401, 403, 500.
+
+Тело запроса
+
+```json
+{
+  "title": "Премьера",
+  "genre": "Драма",
+  "durationMin": 90,
+  "releaseYear": 2026
+}
+```
+
+Пример ответа `201`
+
+```json
+{
+  "data": {
+    "id": 4,
+    "title": "Премьера",
+    "description": null,
+    "genre": "Драма",
+    "durationMin": 90,
     "ageRating": "12+",
-    "releaseYear": 2010
+    "releaseYear": 2026,
+    "createdAt": "2026-12-09T16:37:08.557Z",
+    "updatedAt": "2026-12-09T16:37:08.557Z"
   }
-  ```
-- **Response Body (`201 Created`):** `{ "data": { ... } }`
-- **Ошибки:** `400`, `401`, `403`, `500`.
+}
+```
+
+#### `GET /api/movies`
+
+Получить список фильмов. Доступ — любой посетитель. Фильтры — строки search по названию и genre по жанру. Возможные ошибки — 400, 500.
+
+Пример ответа `200`
+
+```json
+{
+  "data": [
+    {
+      "id": 4,
+      "title": "Премьера",
+      "description": null,
+      "genre": "Драма",
+      "durationMin": 90,
+      "ageRating": "12+",
+      "releaseYear": 2026,
+      "createdAt": "2026-12-09T16:37:08.557Z",
+      "updatedAt": "2026-12-09T16:37:08.557Z",
+      "_count": {
+        "screenings": 0
+      }
+    }
+  ],
+  "count": 1
+}
+```
+
+#### `GET /api/movies/:id`
+
+Получить фильм по ID. Доступ — любой посетитель. Возможные ошибки — 400, 404, 500.
+
+Пример ответа `200`
+
+```json
+{
+  "data": {
+    "id": 4,
+    "title": "Премьера",
+    "description": null,
+    "genre": "Драма",
+    "durationMin": 90,
+    "ageRating": "12+",
+    "releaseYear": 2026,
+    "createdAt": "2026-12-09T16:37:08.557Z",
+    "updatedAt": "2026-12-09T16:37:08.557Z",
+    "screenings": []
+  }
+}
+```
 
 #### `PATCH /api/movies/:id`
-- **Назначение:** Частичное обновление фильма.
-- **Доступ:** `admin`
-- **Request Body:** `{ "ageRating": "16+", "durationMin": 150 }`
-- **Response Body (`200 OK`):** `{ "data": { ... } }`
-- **Ошибки:** `400`, `401`, `403`, `404`.
+
+Изменить фильм. Доступ — администратор. Возможные ошибки — 400, 401, 403, 404, 500.
+
+Тело запроса
+
+```json
+{
+  "durationMin": 95
+}
+```
+
+Пример ответа `200`
+
+```json
+{
+  "data": {
+    "id": 4,
+    "title": "Премьера",
+    "description": null,
+    "genre": "Драма",
+    "durationMin": 95,
+    "ageRating": "12+",
+    "releaseYear": 2026,
+    "createdAt": "2026-12-09T16:37:08.557Z",
+    "updatedAt": "2026-12-09T16:37:08.582Z"
+  }
+}
+```
 
 #### `DELETE /api/movies/:id`
-- **Назначение:** Удаление фильма.
-- **Доступ:** `admin`
-- **Response Body (`200 OK`):** `{ "message": "Фильм успешно удалён" }`
-- **Ошибки:** `400`, `401`, `403`, `404`.
 
----
+Удалить фильм. Доступ — администратор. Возможные ошибки — 400, 401, 403, 404, 500.
 
-### 3. Кинозалы (`/api/halls`)
+Пример ответа `200`
 
-- `GET /api/halls` — список всех залов с вычисленным полем `totalSeats` (`guest`, `user`, `admin`, `200`).
-- `GET /api/halls/:id` — зал по ID с расписанием сеансов (`guest`, `user`, `admin`, `200` / `404`).
-- `POST /api/halls` — создание зала (`admin`, `201` / `400` / `401` / `403` / `409` при дубликате названия).
-  ```json
-  { "name": "Зал 4 (3D)", "rowsCount": 8, "seatsPerRow": 10, "hallType": "THREE_D" }
-  ```
-- `PATCH /api/halls/:id` — обновление зала (`admin`, `200` / `400` / `401` / `403` / `404`).
-- `DELETE /api/halls/:id` — удаление зала (`admin`, `200` / `401` / `403` / `404`).
+```json
+{
+  "message": "Фильм успешно удалён"
+}
+```
 
----
+### Залы
 
-### 4. Сеансы (`/api/screenings`)
+#### `POST /api/halls`
 
-- `GET /api/screenings` — список сеансов с фильтрами `?movieId=1&hallId=1` и связанными `movie` и `hall` (`guest`, `user`, `admin`, `200`).
-- `GET /api/screenings/:id` — информация о сеансе, фильме, зале, количестве свободных мест и списке занятых мест (`guest`, `user`, `admin`, `200` / `404`).
-- `POST /api/screenings` — создание сеанса (`admin`, `201` / `400` / `401` / `403` / `404`).
-  ```json
-  { "movieId": 1, "hallId": 1, "startsAt": "2026-12-15T19:30:00.000Z", "price": 3000 }
-  ```
-- `PATCH /api/screenings/:id` — обновление сеанса (`admin`, `200` / `400` / `401` / `403` / `404`).
-- `DELETE /api/screenings/:id` — удаление сеанса (`admin`, `200` / `401` / `403` / `404`).
+Создать зал. Доступ — администратор. Возможные ошибки — 400, 401, 403, 409, 500.
 
----
+Тело запроса
 
-### 5. Бронирования (`/api/bookings`)
+```json
+{
+  "name": "Малый зал",
+  "rowsCount": 3,
+  "seatsPerRow": 4
+}
+```
 
-#### `GET /api/bookings`
-- **Назначение:** Список бронирований со связанными данными пользователя (без `passwordHash`), сеанса, фильма и зала. Обычный `user` получает только свои записи; `admin` — все (поддерживаются фильтры `?screeningId=1&status=CONFIRMED`).
-- **Доступ:** `user`, `admin`
-- **Ошибки:** `401`, `400`.
+Пример ответа `201`
 
-#### `GET /api/bookings/:id`
-- **Назначение:** Получение конкретного бронирования.
-- **Доступ:** владелец (`user`) или `admin`.
-- **Ошибки:** `400`, `401`, `403` (чужое бронирование), `404`.
-
-#### `POST /api/bookings`
-- **Назначение:** Создание бронирования места на сеанс. Идентификатор владельца `userId` извлекается строго из JWT-токена.
-- **Доступ:** `user`, `admin`
-- **Request Body:**
-  ```json
-  {
-    "screeningId": 1,
-    "rowNumber": 3,
-    "seatNumber": 5
+```json
+{
+  "data": {
+    "id": 4,
+    "name": "Малый зал",
+    "rowsCount": 3,
+    "seatsPerRow": 4,
+    "hallType": "STANDARD",
+    "createdAt": "2026-12-09T16:37:08.589Z",
+    "updatedAt": "2026-12-09T16:37:08.589Z",
+    "totalSeats": 12
   }
-  ```
-- **Response Body (`201 Created`):**
-  ```json
-  {
-    "data": {
+}
+```
+
+#### `GET /api/halls`
+
+Получить список залов. Доступ — любой посетитель. Параметров нет. Возможные ошибки — 500.
+
+Пример ответа `200`
+
+```json
+{
+  "data": [
+    {
       "id": 4,
-      "userId": 2,
-      "screeningId": 1,
-      "rowNumber": 3,
-      "seatNumber": 5,
-      "status": "CONFIRMED",
-      "totalPrice": 3200
+      "name": "Малый зал",
+      "rowsCount": 3,
+      "seatsPerRow": 4,
+      "hallType": "STANDARD",
+      "createdAt": "2026-12-09T16:37:08.589Z",
+      "updatedAt": "2026-12-09T16:37:08.589Z",
+      "_count": {
+        "screenings": 0
+      },
+      "totalSeats": 12
+    }
+  ],
+  "count": 1
+}
+```
+
+#### `GET /api/halls/:id`
+
+Получить зал по ID. Доступ — любой посетитель. Возможные ошибки — 400, 404, 500.
+
+Пример ответа `200`
+
+```json
+{
+  "data": {
+    "id": 4,
+    "name": "Малый зал",
+    "rowsCount": 3,
+    "seatsPerRow": 4,
+    "hallType": "STANDARD",
+    "createdAt": "2026-12-09T16:37:08.589Z",
+    "updatedAt": "2026-12-09T16:37:08.589Z",
+    "screenings": [],
+    "totalSeats": 12
+  }
+}
+```
+
+#### `PATCH /api/halls/:id`
+
+Изменить зал. Доступ — администратор. Возможные ошибки — 400, 401, 403, 404, 409, 500.
+
+Тело запроса
+
+```json
+{
+  "name": "Синий зал"
+}
+```
+
+Пример ответа `200`
+
+```json
+{
+  "data": {
+    "id": 4,
+    "name": "Синий зал",
+    "rowsCount": 3,
+    "seatsPerRow": 4,
+    "hallType": "STANDARD",
+    "createdAt": "2026-12-09T16:37:08.589Z",
+    "updatedAt": "2026-12-09T16:37:08.606Z",
+    "totalSeats": 12
+  }
+}
+```
+
+#### `DELETE /api/halls/:id`
+
+Удалить зал. Доступ — администратор. Возможные ошибки — 400, 401, 403, 404, 500.
+
+Пример ответа `200`
+
+```json
+{
+  "message": "Зал успешно удалён"
+}
+```
+
+### Сеансы
+
+#### `POST /api/screenings`
+
+Создать сеанс. Доступ — администратор. Возможные ошибки — 400, 401, 403, 404, 500.
+
+Тело запроса
+
+```json
+{
+  "movieId": 4,
+  "hallId": 4,
+  "startsAt": "2027-01-12T12:00:00.000Z",
+  "price": 2500
+}
+```
+
+Пример ответа `201`
+
+```json
+{
+  "data": {
+    "id": 4,
+    "movieId": 4,
+    "hallId": 4,
+    "startsAt": "2027-01-12T12:00:00.000Z",
+    "price": 2500,
+    "createdAt": "2026-12-09T16:37:08.638Z",
+    "updatedAt": "2026-12-09T16:37:08.638Z",
+    "movie": {
+      "id": 4,
+      "title": "Премьера",
+      "genre": "Драма",
+      "durationMin": 95,
+      "ageRating": "12+"
+    },
+    "hall": {
+      "id": 4,
+      "name": "Синий зал",
+      "rowsCount": 3,
+      "seatsPerRow": 4,
+      "hallType": "STANDARD"
     }
   }
-  ```
-- **Ошибки:** `400` (выход за пределы зала или неверные типы), `401`, `404` (сеанс не найден), `409` (место уже занято).
+}
+```
+
+#### `GET /api/screenings`
+
+Получить список сеансов. Доступ — любой посетитель. Фильтры — movieId и hallId. Возможные ошибки — 400, 500.
+
+Пример ответа `200`
+
+```json
+{
+  "data": [
+    {
+      "id": 4,
+      "movieId": 4,
+      "hallId": 4,
+      "startsAt": "2027-01-12T12:00:00.000Z",
+      "price": 2500,
+      "createdAt": "2026-12-09T16:37:08.638Z",
+      "updatedAt": "2026-12-09T16:37:08.638Z",
+      "movie": {
+        "id": 4,
+        "title": "Премьера",
+        "genre": "Драма",
+        "durationMin": 95,
+        "ageRating": "12+"
+      },
+      "hall": {
+        "id": 4,
+        "name": "Синий зал",
+        "rowsCount": 3,
+        "seatsPerRow": 4,
+        "hallType": "STANDARD"
+      }
+    }
+  ],
+  "count": 1
+}
+```
+
+#### `GET /api/screenings/:id`
+
+Получить сеанс по ID. Доступ — любой посетитель. Возможные ошибки — 400, 404, 500.
+
+Пример ответа `200`
+
+```json
+{
+  "data": {
+    "id": 4,
+    "movieId": 4,
+    "hallId": 4,
+    "startsAt": "2027-01-12T12:00:00.000Z",
+    "price": 2500,
+    "createdAt": "2026-12-09T16:37:08.638Z",
+    "updatedAt": "2026-12-09T16:37:08.638Z",
+    "movie": {
+      "id": 4,
+      "title": "Премьера",
+      "genre": "Драма",
+      "durationMin": 95,
+      "ageRating": "12+"
+    },
+    "hall": {
+      "id": 4,
+      "name": "Синий зал",
+      "rowsCount": 3,
+      "seatsPerRow": 4,
+      "hallType": "STANDARD"
+    },
+    "bookings": [],
+    "totalSeats": 12,
+    "availableSeats": 12
+  }
+}
+```
+
+#### `PATCH /api/screenings/:id`
+
+Изменить сеанс. Доступ — администратор. Возможные ошибки — 400, 401, 403, 404, 500.
+
+Тело запроса
+
+```json
+{
+  "price": 2800
+}
+```
+
+Пример ответа `200`
+
+```json
+{
+  "data": {
+    "id": 4,
+    "movieId": 4,
+    "hallId": 4,
+    "startsAt": "2027-01-12T12:00:00.000Z",
+    "price": 2800,
+    "createdAt": "2026-12-09T16:37:08.638Z",
+    "updatedAt": "2026-12-09T16:37:08.660Z",
+    "movie": {
+      "id": 4,
+      "title": "Премьера",
+      "genre": "Драма",
+      "durationMin": 95,
+      "ageRating": "12+"
+    },
+    "hall": {
+      "id": 4,
+      "name": "Синий зал",
+      "rowsCount": 3,
+      "seatsPerRow": 4,
+      "hallType": "STANDARD"
+    }
+  }
+}
+```
+
+#### `DELETE /api/screenings/:id`
+
+Удалить сеанс. Доступ — администратор. Возможные ошибки — 400, 401, 403, 404, 500.
+
+Пример ответа `200`
+
+```json
+{
+  "message": "Сеанс успешно удалён"
+}
+```
+
+### Бронирования
+
+#### `POST /api/bookings`
+
+Создать бронь. Доступ — пользователь или администратор. Возможные ошибки — 400, 401, 404, 409, 500.
+
+Тело запроса
+
+```json
+{
+  "screeningId": 4,
+  "rowNumber": 1,
+  "seatNumber": 1
+}
+```
+
+Пример ответа `201`
+
+```json
+{
+  "data": {
+    "id": 4,
+    "userId": 3,
+    "screeningId": 4,
+    "rowNumber": 1,
+    "seatNumber": 1,
+    "status": "CONFIRMED",
+    "totalPrice": 2800,
+    "createdAt": "2026-12-09T16:37:08.670Z",
+    "updatedAt": "2026-12-09T16:37:08.670Z",
+    "user": {
+      "id": 3,
+      "name": "Зритель",
+      "email": "student@example.org",
+      "role": "user"
+    },
+    "screening": {
+      "id": 4,
+      "movieId": 4,
+      "hallId": 4,
+      "startsAt": "2027-01-12T12:00:00.000Z",
+      "price": 2800,
+      "createdAt": "2026-12-09T16:37:08.638Z",
+      "updatedAt": "2026-12-09T16:37:08.660Z",
+      "movie": {
+        "id": 4,
+        "title": "Премьера",
+        "durationMin": 95,
+        "ageRating": "12+"
+      },
+      "hall": {
+        "id": 4,
+        "name": "Синий зал",
+        "hallType": "STANDARD"
+      }
+    }
+  }
+}
+```
+
+#### `GET /api/bookings`
+
+Получить список бронирований. Доступ — пользователь или администратор. Фильтры — screeningId и status. Возможные ошибки — 400, 401, 500.
+
+Пример ответа `200`
+
+```json
+{
+  "data": [
+    {
+      "id": 4,
+      "userId": 3,
+      "screeningId": 4,
+      "rowNumber": 1,
+      "seatNumber": 1,
+      "status": "CONFIRMED",
+      "totalPrice": 2800,
+      "createdAt": "2026-12-09T16:37:08.670Z",
+      "updatedAt": "2026-12-09T16:37:08.670Z",
+      "user": {
+        "id": 3,
+        "name": "Зритель",
+        "email": "student@example.org",
+        "role": "user"
+      },
+      "screening": {
+        "id": 4,
+        "movieId": 4,
+        "hallId": 4,
+        "startsAt": "2027-01-12T12:00:00.000Z",
+        "price": 2800,
+        "createdAt": "2026-12-09T16:37:08.638Z",
+        "updatedAt": "2026-12-09T16:37:08.660Z",
+        "movie": {
+          "id": 4,
+          "title": "Премьера",
+          "durationMin": 95,
+          "ageRating": "12+"
+        },
+        "hall": {
+          "id": 4,
+          "name": "Синий зал",
+          "hallType": "STANDARD"
+        }
+      }
+    }
+  ],
+  "count": 1
+}
+```
+
+#### `GET /api/bookings/:id`
+
+Получить бронь по ID. Доступ — владелец или администратор. Возможные ошибки — 400, 401, 403, 404, 500.
+
+Пример ответа `200`
+
+```json
+{
+  "data": {
+    "id": 4,
+    "userId": 3,
+    "screeningId": 4,
+    "rowNumber": 1,
+    "seatNumber": 1,
+    "status": "CONFIRMED",
+    "totalPrice": 2800,
+    "createdAt": "2026-12-09T16:37:08.670Z",
+    "updatedAt": "2026-12-09T16:37:08.670Z",
+    "user": {
+      "id": 3,
+      "name": "Зритель",
+      "email": "student@example.org",
+      "role": "user"
+    },
+    "screening": {
+      "id": 4,
+      "movieId": 4,
+      "hallId": 4,
+      "startsAt": "2027-01-12T12:00:00.000Z",
+      "price": 2800,
+      "createdAt": "2026-12-09T16:37:08.638Z",
+      "updatedAt": "2026-12-09T16:37:08.660Z",
+      "movie": {
+        "id": 4,
+        "title": "Премьера",
+        "durationMin": 95,
+        "ageRating": "12+"
+      },
+      "hall": {
+        "id": 4,
+        "name": "Синий зал",
+        "hallType": "STANDARD"
+      }
+    }
+  }
+}
+```
 
 #### `PATCH /api/bookings/:id`
-- **Назначение:** Изменение места или отмена бронирования (`status: "CANCELLED"`).
-- **Доступ:** владелец или `admin`.
-- **Request Body:** `{ "status": "CANCELLED" }`
-- **Ошибки:** `400`, `401`, `403`, `404`, `409`.
+
+Изменить бронь. Доступ — владелец или администратор. Возможные ошибки — 400, 401, 403, 404, 409, 500.
+
+Тело запроса
+
+```json
+{
+  "status": "CANCELLED"
+}
+```
+
+Пример ответа `200`
+
+```json
+{
+  "data": {
+    "id": 4,
+    "userId": 3,
+    "screeningId": 4,
+    "rowNumber": 1,
+    "seatNumber": 1,
+    "status": "CANCELLED",
+    "totalPrice": 2800,
+    "createdAt": "2026-12-09T16:37:08.670Z",
+    "updatedAt": "2026-12-09T16:37:08.693Z",
+    "user": {
+      "id": 3,
+      "name": "Зритель",
+      "email": "student@example.org",
+      "role": "user"
+    },
+    "screening": {
+      "id": 4,
+      "movieId": 4,
+      "hallId": 4,
+      "startsAt": "2027-01-12T12:00:00.000Z",
+      "price": 2800,
+      "createdAt": "2026-12-09T16:37:08.638Z",
+      "updatedAt": "2026-12-09T16:37:08.660Z",
+      "movie": {
+        "id": 4,
+        "title": "Премьера",
+        "durationMin": 95,
+        "ageRating": "12+"
+      },
+      "hall": {
+        "id": 4,
+        "name": "Синий зал",
+        "hallType": "STANDARD"
+      }
+    }
+  }
+}
+```
 
 #### `DELETE /api/bookings/:id`
-- **Назначение:** Удаление бронирования.
-- **Доступ:** владелец или `admin`.
-- **Response Body (`200 OK`):** `{ "message": "Бронирование успешно удалено" }`
-- **Ошибки:** `400`, `401`, `403`, `404`.
 
----
+Удалить бронь. Доступ — владелец или администратор. Возможные ошибки — 400, 401, 403, 404, 500.
 
-## Сценарии проверки (curl)
+Пример ответа `200`
 
-1. **Запрос без токена (401):**
-   ```bash
-   curl -i http://localhost:3000/api/bookings
-   ```
-2. **Вход как `user` и получение JWT:**
-   ```bash
-   curl -s -X POST http://localhost:3000/api/auth/login \
-     -H "Content-Type: application/json" \
-     -d '{"email":"user@cinema.kz","password":"User123!"}'
-   ```
-3. **Попытка создать фильм обычным пользователем (403):**
-   ```bash
-   curl -i -X POST http://localhost:3000/api/movies \
-     -H "Authorization: Bearer <USER_TOKEN>" \
-     -H "Content-Type: application/json" \
-     -d '{"title":"Тест","genre":"Драма","durationMin":120,"releaseYear":2024}'
-   ```
-4. **Бронирование места пользователем (201) и повторная бронь того же места (409):**
-   ```bash
-   curl -i -X POST http://localhost:3000/api/bookings \
-     -H "Authorization: Bearer <USER_TOKEN>" \
-     -H "Content-Type: application/json" \
-     -d '{"screeningId":1,"rowNumber":4,"seatNumber":4}'
-   ```
-5. **Вход как `admin` и создание фильма (201):**
-   ```bash
-   curl -s -X POST http://localhost:3000/api/auth/login \
-     -H "Content-Type: application/json" \
-     -d '{"email":"admin@cinema.kz","password":"Admin123!"}'
-
-   curl -i -X POST http://localhost:3000/api/movies \
-     -H "Authorization: Bearer <ADMIN_TOKEN>" \
-     -H "Content-Type: application/json" \
-     -d '{"title":"Оппенгеймер","genre":"Биография","durationMin":180,"ageRating":"16+","releaseYear":2023}'
-   ```
-
+```json
+{
+  "message": "Бронирование успешно удалено"
+}
+```

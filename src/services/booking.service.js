@@ -49,7 +49,6 @@ function validateSeatBounds(hall, rowNumber, seatNumber) {
 export async function getBookings({ user, screeningId, status } = {}) {
   const where = {};
 
-  // Обычный пользователь видит только свои бронирования; admin — все
   if (user.role !== 'admin') {
     where.userId = user.id;
   }

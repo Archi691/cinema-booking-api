@@ -3,8 +3,8 @@ import { parseIdParam } from '../utils/validators.js';
 
 export async function getAll(req, res, next) {
   try {
-    const movieId = req.query.movieId ? parseIdParam(req.query.movieId, 'movieId') : undefined;
-    const hallId = req.query.hallId ? parseIdParam(req.query.hallId, 'hallId') : undefined;
+    const movieId = req.query.movieId !== undefined ? parseIdParam(req.query.movieId, 'movieId') : undefined;
+    const hallId = req.query.hallId !== undefined ? parseIdParam(req.query.hallId, 'hallId') : undefined;
 
     const screenings = await screeningService.getAllScreenings({ movieId, hallId });
     res.status(200).json({ data: screenings, count: screenings.length });

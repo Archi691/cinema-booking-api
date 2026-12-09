@@ -1,6 +1,3 @@
-/**
- * Кастомный класс ошибки приложения с HTTP-статусом и опциональными деталями.
- */
 export class AppError extends Error {
   constructor(statusCode, message, details = null) {
     super(message);

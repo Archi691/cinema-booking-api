@@ -1,12 +1,9 @@
 import { z } from 'zod';
 import { AppError } from './appError.js';
 
-/**
- * Преобразует строковый параметр ID из URL в положительное целое число.
- */
 export function parseIdParam(rawId, label = 'ID') {
   const id = Number(rawId);
-  if (!Number.isInteger(id) || id <= 0) {
+  if (typeof rawId !== 'string' || !/^\d+$/.test(rawId) || id <= 0 || id > 2147483647) {
     throw new AppError(400, `Некорректный параметр ${label}: ожидается положительное целое число`);
   }
   return id;
@@ -99,11 +96,11 @@ export const updateHallSchema = createHallSchema
 export const createScreeningSchema = z.object({
   movieId: z
     .number({ required_error: 'movieId обязателен', invalid_type_error: 'movieId должен быть числом' })
-    .int()
+    .int().max(2147483647)
     .positive('movieId должен быть положительным'),
   hallId: z
     .number({ required_error: 'hallId обязателен', invalid_type_error: 'hallId должен быть числом' })
-    .int()
+    .int().max(2147483647)
     .positive('hallId должен быть положительным'),
   startsAt: z
     .string({ required_error: 'Дата и время начала сеанса обязательны' })
@@ -124,15 +121,15 @@ export const updateScreeningSchema = createScreeningSchema
 export const createBookingSchema = z.object({
   screeningId: z
     .number({ required_error: 'screeningId обязателен', invalid_type_error: 'screeningId должен быть числом' })
-    .int()
+    .int().max(2147483647)
     .positive('screeningId должен быть положительным'),
   rowNumber: z
     .number({ required_error: 'Номер ряда обязателен', invalid_type_error: 'rowNumber должен быть числом' })
-    .int()
+    .int().max(2147483647)
     .positive('Номер ряда должен быть положительным'),
   seatNumber: z
     .number({ required_error: 'Номер места обязателен', invalid_type_error: 'seatNumber должен быть числом' })
-    .int()
+    .int().max(2147483647)
     .positive('Номер места должен быть положительным'),
 });
 

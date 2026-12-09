@@ -25,9 +25,6 @@ function signToken(user) {
   );
 }
 
-/**
- * Регистрация нового пользователя. Публичная регистрация всегда назначает роль "user".
- */
 export async function registerUser({ email, name, password }) {
   const normalizedEmail = email.toLowerCase();
 
@@ -56,9 +53,6 @@ export async function registerUser({ email, name, password }) {
   return { user, token };
 }
 
-/**
- * Аутентификация пользователя по email и паролю с выдачей JWT.
- */
 export async function loginUser({ email, password }) {
   const normalizedEmail = email.toLowerCase();
 
@@ -88,9 +82,6 @@ export async function loginUser({ email, password }) {
   return { user, token };
 }
 
-/**
- * Получение профиля текущего пользователя без passwordHash.
- */
 export async function getUserProfile(userId) {
   const user = await prisma.user.findUnique({
     where: { id: userId },

@@ -1,8 +1,5 @@
 import { AppError } from '../utils/appError.js';
 
-/**
- * Middleware валидации тела запроса по схеме Zod.
- */
 export function validateBody(schema) {
   return (req, res, next) => {
     const result = schema.safeParse(req.body);

@@ -1,9 +1,13 @@
+import { AppError } from '../utils/appError.js';
 import * as movieService from '../services/movie.service.js';
 import { parseIdParam } from '../utils/validators.js';
 
 export async function getAll(req, res, next) {
   try {
     const { genre, search } = req.query;
+    if ([genre, search].some((value) => value !== undefined && typeof value !== 'string')) {
+      throw new AppError(400, 'Параметры genre и search должны быть строками');
+    }
     const movies = await movieService.getAllMovies({ genre, search });
     res.status(200).json({ data: movies, count: movies.length });
   } catch (error) {

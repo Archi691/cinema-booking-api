@@ -4,12 +4,12 @@ import { parseIdParam } from '../utils/validators.js';
 
 export async function getAll(req, res, next) {
   try {
-    const screeningId = req.query.screeningId
+    const screeningId = req.query.screeningId !== undefined
       ? parseIdParam(req.query.screeningId, 'screeningId')
       : undefined;
     const status = req.query.status;
 
-    if (status && !['CONFIRMED', 'CANCELLED'].includes(status)) {
+    if (status !== undefined && !['CONFIRMED', 'CANCELLED'].includes(status)) {
       throw new AppError(400, 'Некорректный статус: допустимы CONFIRMED или CANCELLED');
     }
 
@@ -36,7 +36,6 @@ export async function getById(req, res, next) {
 
 export async function create(req, res, next) {
   try {
-    // userId берётся исключительно из JWT (req.user.id), никогда из req.body
     const booking = await bookingService.createBooking(req.user.id, req.validatedBody);
     res.status(201).json({ data: booking });
   } catch (error) {

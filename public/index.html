@@ -3,145 +3,167 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Кинотеатр — Система бронирования билетов</title>
+  <title>KinoHub — Бронирование билетов в кино</title>
+  <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
   <link rel="stylesheet" href="/styles.css" />
 </head>
 <body>
   <header class="topbar">
     <div class="container topbar-inner">
       <div class="brand">
-        <span class="brand-badge">CINEMA API</span>
-        <h1>Бронирование билетов в кинотеатр</h1>
+        <img class="brand-logo" src="/favicon.svg" width="36" height="36" alt="" />
+        <div>
+          <span class="brand-name">KinoHub</span>
+          <span class="brand-sub">кинотеатр · Алматы</span>
+        </div>
       </div>
 
       <nav class="nav-tabs" id="navTabs">
-        <button class="tab-btn active" data-tab="afisha">Афиша и сеансы</button>
-        <button class="tab-btn" data-tab="bookings">Бронирования</button>
-        <button class="tab-btn hidden" data-tab="admin" id="adminTabBtn">Админ-панель</button>
+        <button class="tab-btn active" data-tab="afisha">Афиша</button>
+        <button class="tab-btn" data-tab="bookings">Мои билеты</button>
+        <button class="tab-btn hidden" data-tab="admin" id="adminTabBtn">Управление</button>
       </nav>
 
       <div class="auth-status" id="authStatus">
         <span class="role-pill guest">Гость</span>
-        <button class="btn btn-primary btn-sm" id="openAuthBtn">Войти / Регистрация</button>
+        <button class="btn btn-primary btn-sm" id="openAuthBtn">Войти</button>
       </div>
     </div>
   </header>
 
-  <main class="container main-content">
-    <div id="toast" class="toast hidden"></div>
+  <main class="main-content">
+    <div role="status" id="toast" class="toast hidden"></div>
 
-    <!-- Вкладка: Афиша и сеансы -->
     <section id="tab-afisha" class="tab-panel active">
-      <div class="section-header">
-        <div>
-          <h2>Афиша фильмов</h2>
-          <p class="muted">Выберите фильм и сеанс, чтобы посмотреть свободные места в зале</p>
-        </div>
-        <div class="filters">
-          <input type="text" id="searchInput" placeholder="Поиск по названию..." />
-          <input type="text" id="genreInput" placeholder="Жанр (например, Фантастика)" />
-          <button class="btn btn-secondary" id="filterBtn">Найти</button>
-          <button class="btn btn-ghost" id="resetFilterBtn">Сброс</button>
-        </div>
+      <div class="container spotlight">
+        <article class="hero art-default" id="heroBanner" aria-label="Фильм в центре внимания">
+          <div class="hero-content">
+            <p class="hero-kicker" id="heroMeta">Афиша кинотеатра</p>
+            <h1 id="heroTitle">Сейчас в кино</h1>
+            <p id="heroDesc" class="hero-desc"></p>
+            <button class="btn btn-primary" id="heroBookBtn">Выбрать сеанс <span aria-hidden="true">↗</span></button>
+          </div>
+          <div class="hero-pager" id="heroPager" hidden>
+            <button id="prevFilm" aria-label="Предыдущий фильм">←</button>
+            <span id="filmPosition" aria-live="polite"></span>
+            <button id="nextFilm" aria-label="Следующий фильм">→</button>
+          </div>
+        </article>
       </div>
 
-      <div id="moviesGrid" class="movies-grid"></div>
-
-      <div class="divider"></div>
-
-      <div class="section-header">
-        <div>
-          <h2>Расписание сеансов</h2>
-          <p class="muted">Нажмите на сеанс для выбора места на схеме зала</p>
+      <div class="container section-wrap">
+        <div class="section-header">
+          <div>
+            <h2>Фильмы в прокате</h2>
+          </div>
+          <form class="filters" id="filmFilters" role="search">
+            <input type="text" id="searchInput" aria-label="Название фильма" placeholder="Название фильма" />
+            <input type="text" id="genreInput" aria-label="Жанр" placeholder="Жанр" />
+            <button class="btn btn-primary btn-sm" id="filterBtn">Найти</button>
+            <button class="btn btn-ghost btn-sm" type="button" id="resetFilterBtn">Сброс</button>
+          </form>
         </div>
-      </div>
 
-      <div id="screeningsList" class="screenings-list"></div>
+        <div id="moviesGrid" class="movies-grid"></div>
+
+        <div class="divider"></div>
+
+        <div class="section-header" id="scheduleSection">
+          <div>
+            <h2>Расписание сеансов</h2>
+            <p class="muted" id="scheduleFilterNote">Все ближайшие сеансы во всех залах</p>
+          </div>
+          <button class="btn btn-ghost btn-sm hidden" id="showAllScreeningsBtn">Показать все сеансы</button>
+        </div>
+
+        <div id="screeningsList" class="screenings-list"></div>
+      </div>
     </section>
 
-    <!-- Вкладка: Бронирования -->
     <section id="tab-bookings" class="tab-panel">
-      <div class="section-header">
-        <div>
-          <h2 id="bookingsTitle">Мои бронирования</h2>
-          <p class="muted" id="bookingsSubtitle">Для просмотра и оформления билетов войдите в систему</p>
+      <div class="container section-wrap">
+        <div class="section-header">
+          <div>
+            <h2 id="bookingsTitle">Мои билеты</h2>
+            <p class="muted" id="bookingsSubtitle">Для просмотра и оформления билетов войдите в систему</p>
+          </div>
+          <button class="btn btn-secondary btn-sm" id="refreshBookingsBtn">Обновить список</button>
         </div>
-        <button class="btn btn-secondary" id="refreshBookingsBtn">Обновить</button>
+        <div id="bookingsContainer" class="bookings-list"></div>
       </div>
-      <div id="bookingsContainer" class="bookings-list"></div>
     </section>
 
-    <!-- Вкладка: Админ-панель -->
     <section id="tab-admin" class="tab-panel">
-      <div class="section-header">
-        <div>
-          <h2>Панель администратора</h2>
-          <p class="muted">Управление фильмами, кинозалами, сеансами и всеми бронированиями</p>
+      <div class="container section-wrap">
+        <div class="section-header">
+          <div>
+            <h2>Панель администратора</h2>
+            <p class="muted">Добавление фильмов, настройка кинозалов и управление расписанием</p>
+          </div>
         </div>
-      </div>
 
-      <div class="admin-grid">
-        <form id="createMovieForm" class="card form-card">
-          <h3>Добавить фильм</h3>
-          <label>Название <input type="text" name="title" required placeholder="Например: Матрица" /></label>
-          <label>Жанр <input type="text" name="genre" required placeholder="Фантастика" /></label>
-          <div class="row-2">
-            <label>Длительность (мин) <input type="number" name="durationMin" required min="1" value="120" /></label>
-            <label>Год выпуска <input type="number" name="releaseYear" required min="1895" value="2025" /></label>
-          </div>
-          <label>Возрастной рейтинг
-            <select name="ageRating">
-              <option value="0+">0+</option>
-              <option value="6+">6+</option>
-              <option value="12+" selected>12+</option>
-              <option value="16+">16+</option>
-              <option value="18+">18+</option>
-            </select>
-          </label>
-          <label>Описание <textarea name="description" rows="2" placeholder="Краткий сюжет..."></textarea></label>
-          <button type="submit" class="btn btn-primary">Создать фильм</button>
-        </form>
+        <div class="admin-grid">
+          <form id="createMovieForm" class="card form-card">
+            <h3>Добавить фильм</h3>
+            <label>Название <input type="text" name="title" required placeholder="Например: Матрица" /></label>
+            <label>Жанр <input type="text" name="genre" required placeholder="Фантастика" /></label>
+            <div class="row-2">
+              <label>Длительность (мин) <input type="number" name="durationMin" required min="1" value="120" /></label>
+              <label>Год выпуска <input type="number" name="releaseYear" required min="1895" value="2025" /></label>
+            </div>
+            <label>Возрастной рейтинг
+              <select name="ageRating">
+                <option value="0+">0+</option>
+                <option value="6+">6+</option>
+                <option value="12+" selected>12+</option>
+                <option value="16+">16+</option>
+                <option value="18+">18+</option>
+              </select>
+            </label>
+            <label>Описание <textarea name="description" rows="2" placeholder="Краткий сюжет фильма..."></textarea></label>
+            <button type="submit" class="btn btn-primary">Создать фильм</button>
+          </form>
 
-        <form id="createHallForm" class="card form-card">
-          <h3>Добавить кинозал</h3>
-          <label>Название зала <input type="text" name="name" required placeholder="Зал 4 (3D)" /></label>
-          <div class="row-2">
-            <label>Рядов <input type="number" name="rowsCount" required min="1" max="50" value="8" /></label>
-            <label>Мест в ряду <input type="number" name="seatsPerRow" required min="1" max="50" value="10" /></label>
-          </div>
-          <label>Тип зала
-            <select name="hallType">
-              <option value="STANDARD">STANDARD</option>
-              <option value="THREE_D">THREE_D</option>
-              <option value="IMAX">IMAX</option>
-              <option value="VIP">VIP</option>
-            </select>
-          </label>
-          <button type="submit" class="btn btn-primary">Создать зал</button>
-        </form>
+          <form id="createHallForm" class="card form-card">
+            <h3>Добавить кинозал</h3>
+            <label>Название зала <input type="text" name="name" required placeholder="Зал 4 (3D)" /></label>
+            <div class="row-2">
+              <label>Рядов <input type="number" name="rowsCount" required min="1" max="50" value="8" /></label>
+              <label>Мест в ряду <input type="number" name="seatsPerRow" required min="1" max="50" value="10" /></label>
+            </div>
+            <label>Тип зала
+              <select name="hallType">
+                <option value="STANDARD">STANDARD</option>
+                <option value="THREE_D">THREE_D</option>
+                <option value="IMAX">IMAX</option>
+                <option value="VIP">VIP</option>
+              </select>
+            </label>
+            <button type="submit" class="btn btn-primary">Создать зал</button>
+          </form>
 
-        <form id="createScreeningForm" class="card form-card">
-          <h3>Создать сеанс</h3>
-          <label>Фильм
-            <select name="movieId" id="adminMovieSelect" required></select>
-          </label>
-          <label>Зал
-            <select name="hallId" id="adminHallSelect" required></select>
-          </label>
-          <label>Дата и время начала
-            <input type="datetime-local" name="startsAt" id="adminStartsAt" required />
-          </label>
-          <label>Цена билета (₸)
-            <input type="number" name="price" required min="100" value="2500" />
-          </label>
-          <button type="submit" class="btn btn-primary">Создать сеанс</button>
-        </form>
+          <form id="createScreeningForm" class="card form-card">
+            <h3>Создать сеанс</h3>
+            <label>Фильм
+              <select name="movieId" id="adminMovieSelect" required></select>
+            </label>
+            <label>Зал
+              <select name="hallId" id="adminHallSelect" required></select>
+            </label>
+            <label>Дата и время начала
+              <input type="datetime-local" name="startsAt" id="adminStartsAt" required />
+            </label>
+            <label>Цена билета (₸)
+              <input type="number" name="price" required min="100" value="2500" />
+            </label>
+            <button type="submit" class="btn btn-primary">Создать сеанс</button>
+          </form>
+        </div>
       </div>
     </section>
   </main>
 
-  <!-- Модальное окно выбора места на сеанс -->
-  <div id="seatModal" class="modal hidden">
+  <div role="dialog" aria-modal="true" aria-labelledby="seatModalTitle" id="seatModal" class="modal hidden">
     <div class="modal-backdrop" data-close="seatModal"></div>
     <div class="modal-content modal-lg">
       <div class="modal-header">
@@ -149,29 +171,31 @@
           <h3 id="seatModalTitle">Выбор места</h3>
           <p class="muted" id="seatModalMeta"></p>
         </div>
-        <button class="btn-close" data-close="seatModal">&times;</button>
+        <button aria-label="Закрыть" class="btn-close" data-close="seatModal">&times;</button>
       </div>
-      <div class="screen-bar">ЭКРАН</div>
+      <div class="screen-wrap">
+        <div class="screen-curve"></div>
+        <span class="screen-label">ЭКРАН</span>
+      </div>
       <div id="seatMap" class="seat-map"></div>
       <div class="seat-legend">
         <span><i class="legend-box free"></i> Свободно</span>
         <span><i class="legend-box occupied"></i> Занято</span>
-        <span><i class="legend-box selected"></i> Выбрано</span>
+        <span><i class="legend-box selected"></i> Ваш выбор</span>
       </div>
       <div class="modal-footer">
-        <span id="selectedSeatInfo" class="muted">Место не выбрано</span>
-        <button class="btn btn-primary" id="confirmBookingBtn" disabled>Забронировать место</button>
+        <div id="selectedSeatInfo" class="seat-summary muted">Выберите свободное место на схеме</div>
+        <button class="btn btn-primary" id="confirmBookingBtn" disabled>Забронировать</button>
       </div>
     </div>
   </div>
 
-  <!-- Модальное окно входа / регистрации -->
-  <div id="authModal" class="modal hidden">
+  <div role="dialog" aria-modal="true" aria-labelledby="authTitle" id="authModal" class="modal hidden">
     <div class="modal-backdrop" data-close="authModal"></div>
     <div class="modal-content">
       <div class="modal-header">
-        <h3>Аккаунт</h3>
-        <button class="btn-close" data-close="authModal">&times;</button>
+        <h3 id="authTitle">Аккаунт KinoHub</h3>
+        <button aria-label="Закрыть" class="btn-close" data-close="authModal">&times;</button>
       </div>
 
       <div class="auth-switch">
@@ -182,13 +206,13 @@
       <form id="loginForm" class="form-card">
         <label>Email <input type="email" name="email" required placeholder="user@cinema.kz" /></label>
         <label>Пароль <input type="password" name="password" required placeholder="••••••••" /></label>
-        <button type="submit" class="btn btn-primary">Войти</button>
+        <button type="submit" class="btn btn-primary">Войти в аккаунт</button>
 
         <div class="demo-box">
-          <p class="muted">Быстрый вход для демонстрации ролей:</p>
+          <p class="muted">Подставить адрес для входа</p>
           <div class="row-2">
-            <button type="button" class="btn btn-secondary btn-sm" id="demoUserBtn">Войти как User</button>
-            <button type="button" class="btn btn-secondary btn-sm" id="demoAdminBtn">Войти как Admin</button>
+            <button type="button" class="btn btn-secondary btn-sm" id="demoUserBtn">Зритель (User)</button>
+            <button type="button" class="btn btn-secondary btn-sm" id="demoAdminBtn">Админ (Admin)</button>
           </div>
         </div>
       </form>
@@ -197,7 +221,7 @@
         <label>Имя <input type="text" name="name" required placeholder="Алихан Сериков" /></label>
         <label>Email <input type="email" name="email" required placeholder="student@cinema.kz" /></label>
         <label>Пароль (мин. 6 символов) <input type="password" name="password" required minlength="6" /></label>
-        <button type="submit" class="btn btn-primary">Зарегистрироваться (роль user)</button>
+        <button type="submit" class="btn btn-primary">Создать аккаунт</button>
       </form>
     </div>
   </div>
@@ -205,4 +229,3 @@
   <script src="/app.js"></script>
 </body>
 </html>
-

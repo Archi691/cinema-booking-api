@@ -2,6 +2,8 @@ const state = {
   token: localStorage.getItem('cinema_token') || null,
   user: null,
   movies: [],
+  catalog: [],
+  featuredIndex: 0,
   halls: [],
   screenings: [],
   selectedScreening: null,
@@ -9,6 +11,12 @@ const state = {
 };
 
 const $ = (id) => document.getElementById(id);
+
+function escapeHtml(value) {
+  const span = document.createElement('span');
+  span.textContent = value;
+  return span.innerHTML;
+}
 
 function showToast(message, type = 'success') {
   const toast = $('toast');
@@ -46,13 +54,41 @@ function formatDate(iso) {
   });
 }
 
+function formatTime(iso) {
+  return new Date(iso).toLocaleTimeString('ru-RU', {
+    hour: '2-digit',
+    minute: '2-digit',
+  });
+}
+
+function formatDay(iso) {
+  return new Date(iso).toLocaleDateString('ru-RU', {
+    day: '2-digit',
+    month: 'long',
+  });
+}
+
+let modalTrigger;
+
 function openModal(id) {
+  modalTrigger = document.activeElement;
   $(id).classList.remove('hidden');
+  document.querySelector('main').inert = true;
+  document.querySelector('header').inert = true;
+  $(id).querySelector('.btn-close').focus();
 }
 
 function closeModal(id) {
   $(id).classList.add('hidden');
+  document.querySelector('main').inert = false;
+  document.querySelector('header').inert = false;
+  modalTrigger?.focus();
 }
+
+document.addEventListener('keydown', (event) => {
+  const modal = document.querySelector('.modal:not(.hidden)');
+  if (modal && event.key === 'Escape') closeModal(modal.id);
+});
 
 function switchTab(tabName) {
   document.querySelectorAll('.nav-tabs .tab-btn').forEach((btn) => {
@@ -70,6 +106,28 @@ function switchTab(tabName) {
   }
 }
 
+function artworkFor(title) {
+  const artwork = {
+    'Дюна: Часть вторая': 'desert',
+    'Интерстеллар': 'nebula',
+    'Головоломка 2': 'colour',
+  };
+  return Object.hasOwn(artwork, title) ? artwork[title] : 'default';
+}
+
+function renderSpotlight() {
+  const movie = state.catalog[state.featuredIndex];
+  $('heroBanner').className = 'hero art-' + artworkFor(movie?.title);
+  $('heroTitle').textContent = movie?.title || 'Сейчас в кино';
+  $('heroMeta').textContent = movie
+    ? [movie.genre, movie.releaseYear, movie.durationMin + ' мин', movie.ageRating].join('  ·  ')
+    : 'Афиша кинотеатра';
+  $('heroDesc').textContent = movie?.description || '';
+  $('heroBookBtn').hidden = !movie;
+  $('heroPager').hidden = state.catalog.length < 2;
+  $('filmPosition').textContent = movie ? (state.featuredIndex + 1) + ' / ' + state.catalog.length : '';
+}
+
 function renderAuthStatus() {
   const container = $('authStatus');
   const adminBtn = $('adminTabBtn');
@@ -78,7 +136,7 @@ function renderAuthStatus() {
     adminBtn.classList.add('hidden');
     container.innerHTML = `
       <span class="role-pill guest">Гость</span>
-      <button class="btn btn-primary btn-sm" id="openAuthBtn">Войти / Регистрация</button>
+      <button class="btn btn-primary btn-sm" id="openAuthBtn">Войти</button>
     `;
     $('openAuthBtn').addEventListener('click', () => openModal('authModal'));
     return;
@@ -88,7 +146,7 @@ function renderAuthStatus() {
   adminBtn.classList.toggle('hidden', !isAdmin);
 
   container.innerHTML = `
-    <span class="muted">${state.user.name}</span>
+    <span class="muted">${escapeHtml(state.user.name)}</span>
     <span class="role-pill ${state.user.role}">${state.user.role}</span>
     <button class="btn btn-secondary btn-sm" id="logoutBtn">Выйти</button>
   `;
@@ -101,6 +159,7 @@ function logout() {
   localStorage.removeItem('cinema_token');
   renderAuthStatus();
   renderMovies();
+  renderScreenings();
   loadBookings();
   switchTab('afisha');
   showToast('Вы вышли из аккаунта');
@@ -122,7 +181,7 @@ async function restoreSession() {
   renderAuthStatus();
 }
 
-async function loadMovies() {
+async function loadMovies(refreshCatalog = false) {
   const search = $('searchInput').value.trim();
   const genre = $('genreInput').value.trim();
   const params = new URLSearchParams();
@@ -132,6 +191,11 @@ async function loadMovies() {
 
   const res = await api(`/movies${query}`);
   state.movies = res.data || [];
+  if (!query || refreshCatalog) {
+    state.catalog = query ? (await api('/movies')).data : state.movies;
+    state.featuredIndex = Math.min(state.featuredIndex, Math.max(0, state.catalog.length - 1));
+    renderSpotlight();
+  }
   renderMovies();
 }
 
@@ -150,28 +214,32 @@ function renderMovies() {
     card.className = 'card movie-card';
 
     card.innerHTML = `
-      <div>
-        <h3>${movie.title}</h3>
-        <div class="movie-meta">
-          <span class="tag">${movie.genre}</span>
-          <span class="tag">${movie.durationMin} мин</span>
-          <span class="tag">${movie.ageRating}</span>
-          <span class="tag">${movie.releaseYear}</span>
+      <div class="movie-poster art-${artworkFor(movie.title)}">
+        <div class="poster-top">
+          <span class="genre-badge">${escapeHtml(movie.genre)}</span>
+          <span class="age-badge">${movie.ageRating}</span>
         </div>
-        <p class="muted" style="margin-top:10px">${movie.description || 'Описание отсутствует'}</p>
+        <div class="poster-title">${escapeHtml(movie.title)}</div>
       </div>
-      <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; margin-top:8px;">
-        <span class="muted">Сеансов: ${movie._count?.screenings ?? 0}</span>
-        <div style="display:flex; gap:6px;">
-          <button class="btn btn-secondary btn-sm filter-movie-btn">Сеансы</button>
+      <div class="movie-body">
+        <div>
+          <div class="movie-meta">
+            <span class="tag">${movie.durationMin} мин</span>
+            <span class="tag">${movie.releaseYear} г.</span>
+            <span class="tag">Сеансы · ${movie._count?.screenings ?? 0}</span>
+          </div>
+          <p class="muted" style="margin-top:10px">${escapeHtml(movie.description || 'Описание отсутствует')}</p>
+        </div>
+        <div style="display:flex; justify-content:space-between; align-items:center; gap:8px;">
+          <button class="btn btn-primary btn-sm filter-movie-btn">Выбрать сеанс</button>
           ${isAdmin ? '<button class="btn btn-danger btn-sm delete-movie-btn">Удалить</button>' : ''}
         </div>
       </div>
     `;
 
     card.querySelector('.filter-movie-btn').addEventListener('click', () => {
-      loadScreenings(movie.id);
-      $('screeningsList').scrollIntoView({ behavior: 'smooth' });
+      loadScreenings(movie.id, movie.title);
+      $('scheduleSection').scrollIntoView({ behavior: 'smooth' });
     });
 
     if (isAdmin) {
@@ -179,7 +247,7 @@ function renderMovies() {
         try {
           await api(`/movies/${movie.id}`, { method: 'DELETE' });
           showToast('Фильм удалён');
-          await Promise.all([loadMovies(), loadScreenings()]);
+          await Promise.all([loadMovies(true), loadScreenings()]);
         } catch (err) {
           showToast(err.message, 'error');
         }
@@ -195,10 +263,19 @@ async function loadHalls() {
   state.halls = res.data || [];
 }
 
-async function loadScreenings(movieId = null) {
+async function loadScreenings(movieId = null, movieTitle = null) {
   const query = movieId ? `?movieId=${movieId}` : '';
   const res = await api(`/screenings${query}`);
   state.screenings = res.data || [];
+
+  if (movieId && movieTitle) {
+    $('scheduleFilterNote').textContent = `Показаны сеансы для фильма «${movieTitle}»`;
+    $('showAllScreeningsBtn').classList.remove('hidden');
+  } else {
+    $('scheduleFilterNote').textContent = 'Все ближайшие сеансы во всех залах';
+    $('showAllScreeningsBtn').classList.add('hidden');
+  }
+
   renderScreenings();
 }
 
@@ -217,12 +294,15 @@ function renderScreenings() {
     item.className = 'card screening-item';
 
     item.innerHTML = `
-      <div>
-        <h3>${sc.movie.title}</h3>
-        <div class="movie-meta">
-          <span class="tag">${formatDate(sc.startsAt)}</span>
-          <span class="tag">${sc.hall.name} (${sc.hall.hallType})</span>
-          <span class="tag">${sc.movie.ageRating}</span>
+      <div class="screening-left">
+        <div class="screening-time">${formatTime(sc.startsAt)}</div>
+        <div>
+          <h3>${escapeHtml(sc.movie.title)}</h3>
+          <div class="movie-meta">
+            <span class="tag">${formatDay(sc.startsAt)}</span>
+            <span class="tag">${escapeHtml(sc.hall.name)} (${sc.hall.hallType})</span>
+            <span class="tag">${sc.movie.ageRating}</span>
+          </div>
         </div>
       </div>
       <div style="display:flex; align-items:center; gap:12px;">
@@ -258,8 +338,8 @@ async function openSeatModal(screeningId) {
     state.selectedSeat = null;
 
     $('seatModalTitle').textContent = sc.movie.title;
-    $('seatModalMeta').textContent = `${formatDate(sc.startsAt)} • ${sc.hall.name} • Свободно мест: ${sc.availableSeats} из ${sc.totalSeats} • ${sc.price} ₸`;
-    $('selectedSeatInfo').textContent = 'Место не выбрано';
+    $('seatModalMeta').textContent = `${formatDate(sc.startsAt)} • ${sc.hall.name} • Свободно ${sc.availableSeats} из ${sc.totalSeats} мест • ${sc.price} ₸`;
+    $('selectedSeatInfo').textContent = 'Выберите свободное место на схеме';
     $('confirmBookingBtn').disabled = true;
 
     const occupiedSet = new Set(
@@ -292,7 +372,7 @@ async function openSeatModal(screeningId) {
             map.querySelectorAll('.seat-btn.selected').forEach((b) => b.classList.remove('selected'));
             btn.classList.add('selected');
             state.selectedSeat = { rowNumber: r, seatNumber: s };
-            $('selectedSeatInfo').textContent = `Выбрано: ряд ${r}, место ${s} (${sc.price} ₸)`;
+            $('selectedSeatInfo').textContent = `Ряд ${r}, Место ${s} — ${sc.price} ₸`;
             $('confirmBookingBtn').disabled = false;
           });
         }
@@ -341,14 +421,14 @@ async function loadBookings() {
   const subtitle = $('bookingsSubtitle');
 
   if (!state.user) {
-    title.textContent = 'Мои бронирования';
-    subtitle.textContent = 'Для просмотра и оформления билетов войдите в систему (401 без JWT)';
-    container.innerHTML = '<div class="card muted">Вы вошли как гость. Авторизуйтесь, чтобы увидеть бронирования.</div>';
+    title.textContent = 'Мои билеты';
+    subtitle.textContent = 'Для просмотра и оформления билетов войдите в систему';
+    container.innerHTML = '<div class="card muted">Вы вошли как гость. Авторизуйтесь, чтобы увидеть свои билеты.</div>';
     return;
   }
 
   const isAdmin = state.user.role === 'admin';
-  title.textContent = isAdmin ? 'Все бронирования (режим admin)' : 'Мои бронирования';
+  title.textContent = isAdmin ? 'Все бронирования (режим admin)' : 'Мои билеты';
   subtitle.textContent = isAdmin
     ? 'Администратор видит бронирования всех пользователей'
     : 'Отображаются только ваши бронирования';
@@ -358,26 +438,26 @@ async function loadBookings() {
     const items = res.data || [];
 
     if (items.length === 0) {
-      container.innerHTML = '<div class="card muted">Бронирований пока нет</div>';
+      container.innerHTML = '<div class="card muted">У вас пока нет бронирований</div>';
       return;
     }
 
     container.innerHTML = '';
     items.forEach((b) => {
       const card = document.createElement('div');
-      card.className = 'card booking-item';
       const isCancelled = b.status === 'CANCELLED';
+      card.className = `card booking-item ${isCancelled ? 'cancelled' : ''}`;
 
       card.innerHTML = `
         <div>
-          <h3>${b.screening.movie.title}</h3>
+          <h3>${escapeHtml(b.screening.movie.title)}</h3>
           <div class="movie-meta">
             <span class="tag">${formatDate(b.screening.startsAt)}</span>
-            <span class="tag">${b.screening.hall.name}</span>
+            <span class="tag">${escapeHtml(b.screening.hall.name)}</span>
             <span class="tag">Ряд ${b.rowNumber}, Место ${b.seatNumber}</span>
             <span class="tag">${b.totalPrice} ₸</span>
-            <span class="tag">${b.status}</span>
-            ${isAdmin ? `<span class="tag">Пользователь: ${b.user.email}</span>` : ''}
+            <span class="status-badge ${b.status}">${b.status}</span>
+            ${isAdmin ? `<span class="tag">Клиент: ${escapeHtml(b.user.email)}</span>` : ''}
           </div>
         </div>
         <div style="display:flex; gap:8px;">
@@ -422,17 +502,18 @@ function populateAdminSelects() {
   const movieSel = $('adminMovieSelect');
   const hallSel = $('adminHallSelect');
 
-  movieSel.innerHTML = state.movies
-    .map((m) => `<option value="${m.id}">${m.title} (${m.releaseYear})</option>`)
+  movieSel.innerHTML = state.catalog
+    .map((m) => `<option value="${m.id}">${escapeHtml(m.title)} (${m.releaseYear})</option>`)
     .join('');
 
   hallSel.innerHTML = state.halls
-    .map((h) => `<option value="${h.id}">${h.name} (${h.rowsCount}x${h.seatsPerRow})</option>`)
+    .map((h) => `<option value="${h.id}">${escapeHtml(h.name)} (${h.rowsCount}x${h.seatsPerRow})</option>`)
     .join('');
 
   if (!$('adminStartsAt').value) {
     const tomorrow = new Date(Date.now() + 24 * 3600 * 1000);
     tomorrow.setMinutes(0, 0, 0);
+    tomorrow.setMinutes(tomorrow.getMinutes() - tomorrow.getTimezoneOffset());
     $('adminStartsAt').value = tomorrow.toISOString().slice(0, 16);
   }
 }
@@ -461,7 +542,30 @@ function initEvents() {
     el.addEventListener('click', () => closeModal(el.dataset.close));
   });
 
-  $('filterBtn').addEventListener('click', loadMovies);
+  for (const [id, step] of [['prevFilm', -1], ['nextFilm', 1]]) {
+    $(id).addEventListener('click', () => {
+      const count = state.catalog.length;
+      state.featuredIndex = (state.featuredIndex + step + count) % count;
+      renderSpotlight();
+    });
+  }
+
+  $('heroBookBtn').addEventListener('click', async () => {
+    const movie = state.catalog[state.featuredIndex];
+    try {
+      await loadScreenings(movie.id, movie.title);
+      $('scheduleSection').scrollIntoView({ behavior: 'smooth' });
+    } catch (error) {
+      showToast(error.message, 'error');
+    }
+  });
+
+  $('showAllScreeningsBtn').addEventListener('click', () => loadScreenings());
+
+  $('filmFilters').addEventListener('submit', (event) => {
+    event.preventDefault();
+    loadMovies().catch((error) => showToast(error.message, 'error'));
+  });
   $('resetFilterBtn').addEventListener('click', () => {
     $('searchInput').value = '';
     $('genreInput').value = '';
@@ -496,21 +600,14 @@ function initEvents() {
     }
   });
 
-  $('demoUserBtn').addEventListener('click', async () => {
-    try {
-      await performLogin('user@cinema.kz', 'User123!');
-    } catch (err) {
-      showToast(err.message, 'error');
-    }
-  });
-
-  $('demoAdminBtn').addEventListener('click', async () => {
-    try {
-      await performLogin('admin@cinema.kz', 'Admin123!');
-    } catch (err) {
-      showToast(err.message, 'error');
-    }
-  });
+  for (const [buttonId, email] of [['demoUserBtn', 'user@cinema.kz'], ['demoAdminBtn', 'admin@cinema.kz']]) {
+    $(buttonId).addEventListener('click', () => {
+      const { email: emailInput, password } = $('loginForm').elements;
+      emailInput.value = email;
+      password.value = '';
+      password.focus();
+    });
+  }
 
   $('registerForm').addEventListener('submit', async (e) => {
     e.preventDefault();
@@ -554,7 +651,7 @@ function initEvents() {
       });
       e.target.reset();
       showToast('Фильм добавлен');
-      await loadMovies();
+      await loadMovies(true);
       populateAdminSelects();
     } catch (err) {
       showToast(err.message, 'error');
@@ -610,5 +707,4 @@ async function bootstrap() {
   await Promise.all([loadMovies(), loadHalls(), loadScreenings()]);
 }
 
-bootstrap();
-
+bootstrap().catch((error) => showToast(error.message, 'error'));

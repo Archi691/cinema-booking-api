@@ -2,9 +2,6 @@ import jwt from 'jsonwebtoken';
 import { env } from '../config/env.js';
 import { AppError } from '../utils/appError.js';
 
-/**
- * Middleware аутентификации: проверяет Bearer JWT-токен в заголовке Authorization.
- */
 export function requireAuth(req, res, next) {
   const authHeader = req.headers.authorization;
 
@@ -33,9 +30,6 @@ export function requireAuth(req, res, next) {
   }
 }
 
-/**
- * Middleware авторизации по ролям: пропускает только пользователей с одной из разрешённых ролей.
- */
 export function requireRole(...allowedRoles) {
   return (req, res, next) => {
     if (!req.user) {
