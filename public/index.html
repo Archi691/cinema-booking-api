@@ -204,23 +204,15 @@
       </div>
 
       <form id="loginForm" class="form-card">
-        <label>Email <input type="email" name="email" required placeholder="user@cinema.kz" /></label>
+        <label>Email <input type="email" name="email" required /></label>
         <label>Пароль <input type="password" name="password" required placeholder="••••••••" /></label>
         <button type="submit" class="btn btn-primary">Войти в аккаунт</button>
-
-        <div class="demo-box">
-          <p class="muted">Подставить адрес для входа</p>
-          <div class="row-2">
-            <button type="button" class="btn btn-secondary btn-sm" id="demoUserBtn">Зритель (User)</button>
-            <button type="button" class="btn btn-secondary btn-sm" id="demoAdminBtn">Админ (Admin)</button>
-          </div>
-        </div>
       </form>
 
-      <form id="registerForm" class="form-card hidden">
+      <form id="registerForm" autocomplete="off" class="form-card hidden">
         <label>Имя <input type="text" name="name" required placeholder="Алихан Сериков" /></label>
-        <label>Email <input type="email" name="email" required placeholder="student@cinema.kz" /></label>
-        <label>Пароль (мин. 6 символов) <input type="password" name="password" required minlength="6" /></label>
+        <label>Email <input type="email" name="email" required autocomplete="off" /></label>
+        <label>Пароль (мин. 6 символов) <input type="password" name="password" autocomplete="new-password" required minlength="6" /></label>
         <button type="submit" class="btn btn-primary">Создать аккаунт</button>
       </form>
     </div>

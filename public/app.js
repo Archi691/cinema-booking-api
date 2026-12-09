@@ -600,15 +600,6 @@ function initEvents() {
     }
   });
 
-  for (const [buttonId, email] of [['demoUserBtn', 'user@cinema.kz'], ['demoAdminBtn', 'admin@cinema.kz']]) {
-    $(buttonId).addEventListener('click', () => {
-      const { email: emailInput, password } = $('loginForm').elements;
-      emailInput.value = email;
-      password.value = '';
-      password.focus();
-    });
-  }
-
   $('registerForm').addEventListener('submit', async (e) => {
     e.preventDefault();
     const fd = new FormData(e.target);
