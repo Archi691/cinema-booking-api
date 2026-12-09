@@ -1,0 +1,21 @@
+# Зависимости
+node_modules/
+
+# Переменные окружения
+.env
+.env.local
+.env.*.local
+
+# Логи и временные файлы
+logs/
+*.log
+npm-debug.log*
+coverage/
+
+# Сборка и IDE
+dist/
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+

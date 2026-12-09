@@ -1,0 +1,102 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum Role {
+  user
+  admin
+}
+
+enum HallType {
+  STANDARD
+  THREE_D
+  IMAX
+  VIP
+}
+
+enum BookingStatus {
+  CONFIRMED
+  CANCELLED
+}
+
+model User {
+  id           Int       @id @default(autoincrement())
+  email        String    @unique
+  name         String
+  role         Role      @default(user)
+  passwordHash String    @map("password_hash")
+  createdAt    DateTime  @default(now()) @map("created_at")
+  updatedAt    DateTime  @updatedAt @map("updated_at")
+  bookings     Booking[]
+
+  @@map("users")
+}
+
+model Movie {
+  id          Int         @id @default(autoincrement())
+  title       String
+  description String?
+  genre       String
+  durationMin Int         @map("duration_min")
+  ageRating   String      @default("12+") @map("age_rating")
+  releaseYear Int         @map("release_year")
+  createdAt   DateTime    @default(now()) @map("created_at")
+  updatedAt   DateTime    @updatedAt @map("updated_at")
+  screenings  Screening[]
+
+  @@map("movies")
+}
+
+model Hall {
+  id          Int         @id @default(autoincrement())
+  name        String      @unique
+  rowsCount   Int         @map("rows_count")
+  seatsPerRow Int         @map("seats_per_row")
+  hallType    HallType    @default(STANDARD) @map("hall_type")
+  createdAt   DateTime    @default(now()) @map("created_at")
+  updatedAt   DateTime    @updatedAt @map("updated_at")
+  screenings  Screening[]
+
+  @@map("halls")
+}
+
+model Screening {
+  id        Int       @id @default(autoincrement())
+  movieId   Int       @map("movie_id")
+  hallId    Int       @map("hall_id")
+  startsAt  DateTime  @map("starts_at")
+  price     Int
+  createdAt DateTime  @default(now()) @map("created_at")
+  updatedAt DateTime  @updatedAt @map("updated_at")
+  movie     Movie     @relation(fields: [movieId], references: [id], onDelete: Cascade)
+  hall      Hall      @relation(fields: [hallId], references: [id], onDelete: Cascade)
+  bookings  Booking[]
+
+  @@index([movieId])
+  @@index([hallId])
+  @@map("screenings")
+}
+
+model Booking {
+  id          Int           @id @default(autoincrement())
+  userId      Int           @map("user_id")
+  screeningId Int           @map("screening_id")
+  rowNumber   Int           @map("row_number")
+  seatNumber  Int           @map("seat_number")
+  status      BookingStatus @default(CONFIRMED)
+  totalPrice  Int           @map("total_price")
+  createdAt   DateTime      @default(now()) @map("created_at")
+  updatedAt   DateTime      @updatedAt @map("updated_at")
+  user        User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  screening   Screening     @relation(fields: [screeningId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([screeningId, rowNumber, seatNumber])
+  @@map("bookings")
+}
+
